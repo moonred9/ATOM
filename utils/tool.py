@@ -12,18 +12,18 @@ import unicodedata
 
 def pdf_pages_to_images(pdf_path: str, pages_1based, dpi: int = 300, out_dir: str = None, **kargs):
     """
-    pages_1based: 例如 [1, 3, 10]（1-based页码）
-    返回: List[PIL.Image.Image] 或者如果 out_dir 不为 None，则返回保存后的图片路径列表
+    pages_1based: e.g., [1, 3, 10] (1-based page numbers)
+    Returns: List[PIL.Image.Image], or a list of saved image paths if out_dir is not None.
     """
     doc = fitz.open(pdf_path)
 
-    # dpi -> zoom（默认 PDF 72 dpi）
+    # dpi -> zoom (default PDF is 72 dpi)
     zoom = dpi / 72.0
     mat = fitz.Matrix(zoom, zoom)
 
     results = []
     for p in pages_1based:
-        page_index = p - 1  # 转成 0-based
+        page_index = p - 1  # Convert to 0-based index
         if page_index < 0 or page_index >= doc.page_count:
             continue
 

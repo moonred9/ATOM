@@ -27,22 +27,22 @@ class BaseRetriever:
     def __init__(self, 
              document_path: str = None, 
              query: str = None, 
-             model_path: str = "model/colqwen2-v1.0-merged",
+             model_path: str = "",
              device: str = "cuda:0",
              batch_size: int = 8,
              load_model: bool = True):
         """
-        初始化 BaseRetriever 类
+        Initialize the BaseRetriever.
         
         Args:
-            document_path: 文档路径或文档路径列表
-            query: 查询文本或查询文本列表
-            model_path: 模型路径
-            device: 设备（如"cuda:0"、"cpu"）
-            batch_size: 批处理大小
-            load_model: 是否加载模型
+            document_path: Document path or list of document paths
+            query: Query text or list of query texts
+            model_path: Path to the retrieval model
+            device: Device (e.g., "cuda:0", "cpu")
+            batch_size: Batch size
+            load_model: Whether to load the model
         """
-        # 初始化基本属性
+        # Initialize basic attributes
         self.document_path = document_path if document_path else []
         if isinstance(self.document_path, str):
             self.document_path = [self.document_path]
@@ -54,13 +54,15 @@ class BaseRetriever:
         self.page_embeddings = None
         self.scoring_history = []
         
-        # 配置参数
+        # Configuration parameters
         self.device = device
         self.batch_size = batch_size
         self.model_path = model_path
+        self.model = None
+        self.processor = None
         
-        # 初始化模型
-        if load_model:
+        # Initialize model
+        if load_model and model_path:
             try:
                 self.model = ColQwen2.from_pretrained(
                     model_path,
@@ -78,11 +80,11 @@ class BaseRetriever:
     def init_info(self, document_path=None, query=None, page_folder=None,
                   page_path_list=None, page_embedding_path=None,
                   ):
-        """初始化文档和查询信息
+        """Initialize document and query information.
         
         Args:
-            document_path: 文档路径或文档路径列表
-            query: 查询文本或查询文本列表
+            document_path: Document path or list of document paths
+            query: Query text or list of query texts
         """
 
         self.doc_data = {}
@@ -112,14 +114,14 @@ class BaseRetriever:
     
     @staticmethod
     def get_pdf_page_count(file_path, max_retries=3):
-        """获取PDF文档的页数
+        """Get the number of pages in a PDF document.
         
         Args:
-            file_path: PDF文件路径
-            max_retries: 尝试次数
+            file_path: Path to the PDF file
+            max_retries: Number of retry attempts
             
         Returns:
-            int: PDF页数
+            int: Number of PDF pages
         """
         for attempt in range(max_retries):
             try:
@@ -130,23 +132,23 @@ class BaseRetriever:
             except Exception as e:
                 if attempt < max_retries - 1:
                     import time
-                    time.sleep(0.5)  # 暂停后重试
+                    time.sleep(0.5)  # Pause before retrying
                     continue
                 else:
                     logger.error(f"Error reading PDF {file_path}: {e}")
-                    return 0  # 返回默认值
+                    return 0  # Return default value
 
     
     def embed_document(self, page_paths=None, batch_size=16, **kwargs):
-        """为文档页面生成嵌入向量
+        """Generate embeddings for document pages.
         
         Args:
-            page_paths: 页面路径列表，如果为None则使用self.page_path_data
-            batch_size: 批处理大小
-            **kwargs: 其他参数
+            page_paths: List of page paths; uses self.page_path_data if None
+            batch_size: Batch size
+            **kwargs: Additional arguments
             
         Returns:
-            List[torch.Tensor]: 页面嵌入向量列表
+            List[torch.Tensor]: List of page embedding tensors
         """
         if not self.model or not self.processor:
             logger.error("Model not initialized")
@@ -171,7 +173,7 @@ class BaseRetriever:
                         batch_imgs.append(img)
                     except Exception as e:
                         logger.error(f"Error opening image {p}: {e}")
-                        # 添加一个空白图像作为替代
+                        # Use a blank image as fallback
                         batch_imgs.append(Image.new('RGB', (224, 224), color='white'))
                 
                 inputs = self.processor.process_images(batch_imgs).to(self.model.device)
@@ -194,8 +196,8 @@ class BaseRetriever:
     
     def generate_document_embeddings(self, doc_path, out_dir, batch_size=16, dpi=150, **kwargs):
         """
-        PDF -> PIL Images(不落盘) -> 批量embedding -> 保存到 out_dir/{doc_base_name}.pt
-        pt里只保存一个 Tensor
+        PDF -> PIL Images (in-memory) -> batch embedding -> save to out_dir/{doc_base_name}.pt
+        Saves a single stacked Tensor in the .pt file.
         """
         if not doc_path or not os.path.exists(doc_path):
             logger.error(f"doc_path not found: {doc_path}")
@@ -216,7 +218,7 @@ class BaseRetriever:
             mat = fitz.Matrix(zoom, zoom)
 
             images = []
-            for page in doc:  # 不用 page_index
+            for page in doc:  # Iterate pages directly without page_index
                 try: 
                     pix = page.get_pixmap(matrix=mat, alpha=False)
                     # img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
@@ -243,7 +245,7 @@ class BaseRetriever:
                 inputs = self.processor.process_images(batch_imgs).to(self.model.device)
                 with torch.no_grad():
                     out = self.model(**inputs).cpu()
-                # embed_document 里用的是 extend(out)，这里保持一致
+                # Keep consistent with embed_document which uses extend(out)
                 embeddings.extend(out)
                 torch.cuda.empty_cache()
         except Exception as e:
@@ -268,7 +270,7 @@ class BaseRetriever:
             logger.exception(f"Failed to stack/save embeddings tensor: {e}")
             return None
         finally:
-            # 尽量释放 PIL 图像内存
+            # Release PIL image memory
             try:
                 for im in images:
                     im.close()
@@ -276,14 +278,14 @@ class BaseRetriever:
                 pass
 
     def load_document_embeddings(self, page_embedding_path, **kwargs):
-        """加载已保存的文档嵌入向量
+        """Load saved document embeddings.
         
         Args:
-            page_embedding_path: 嵌入向量文件路径
-            **kwargs: 其他参数
+            page_embedding_path: Path to the embedding file
+            **kwargs: Additional arguments
             
         Returns:
-            List[torch.Tensor]: 加载的嵌入向量
+            List[torch.Tensor]: Loaded embeddings
         """
         try:
             embeddings = torch.load(page_embedding_path)
@@ -297,15 +299,15 @@ class BaseRetriever:
 
     
     def embed_queries(self, queries=None, batch_size=None, **kwargs):
-        """为查询文本生成嵌入向量
+        """Generate embeddings for query texts.
         
         Args:
-            queries: 查询文本或查询文本列表，如果为None则使用self.query
-            batch_size: 批处理大小
-            **kwargs: 其他参数
+            queries: Query text or list of query texts; uses self.query if None
+            batch_size: Batch size
+            **kwargs: Additional arguments
             
         Returns:
-            List[torch.Tensor]: 查询嵌入向量列表
+            List[torch.Tensor]: List of query embedding tensors
         """
         if not self.model or not self.processor:
             logger.error("Model not initialized")
@@ -313,7 +315,7 @@ class BaseRetriever:
             
         batch_size = batch_size or self.batch_size
         
-        # 处理输入查询
+        # Process input queries
         if queries is None:
             queries = self.query
         
@@ -345,13 +347,13 @@ class BaseRetriever:
 
 
     def save_embeddings(self, path, embeddings=None, type="page", **kwargs):
-        """保存嵌入向量
+        """Save embeddings to disk.
         
         Args:
-            path: 保存路径
-            embeddings: 要保存的嵌入向量，如果为None则使用self.page_embeddings或self.query_embeddings
-            type: 嵌入向量类型，"page"或"query"
-            **kwargs: 其他参数
+            path: Destination file path
+            embeddings: Embeddings to save; uses self.page_embeddings or self.query_embeddings if None
+            type: Embedding type, either "page" or "query"
+            **kwargs: Additional arguments
         """
         try:
             if embeddings is None:
@@ -371,21 +373,21 @@ class BaseRetriever:
 
 
     def retrieve_topk_from_pages(self, topk=5, query_embs=None, page_embs=None, batch_size=None, **kwargs):
-        """检索相关度最高的topk页面
+        """Retrieve the top-k most relevant pages.
         
         Args:
-            topk: 返回结果的数量
-            query_embs: 查询嵌入向量
-            page_embs: 页面嵌入向量
-            batch_size: 批处理大小
-            **kwargs: 其他参数
+            topk: Number of results to return
+            query_embs: Query embeddings
+            page_embs: Page embeddings
+            batch_size: Batch size
+            **kwargs: Additional arguments
             
         Returns:
-            List[Dict]: 检索结果，包含页面索引、分数和路径
+            List[Dict]: Retrieval results containing page index, score, and path
         """
         batch_size = batch_size or self.batch_size
         
-        # 使用已有嵌入或给定嵌入
+        # Use existing or provided embeddings
         q_embs = query_embs if query_embs is not None else self.query_embeddings
         p_embs = page_embs if page_embs is not None else self.page_embeddings
         
@@ -393,14 +395,14 @@ class BaseRetriever:
             logger.error("Missing query or page embeddings")
             return None
         
-        # 将单个查询嵌入转为列表
+        # Wrap a single query embedding in a list
         if not isinstance(q_embs, list):
             q_embs = [q_embs]
         
         results = []
         
         try:
-            # 计算相似度分数
+            # Compute similarity scores
             scores = []
             for i in range(0, len(q_embs), batch_size):
                 batch_scores = []
@@ -416,19 +418,19 @@ class BaseRetriever:
                     
                     torch.cuda.empty_cache()
             
-            # 对每个查询获取topk结果
+            # Get top-k results for each query
             for idx, _score_list in enumerate(scores):
-                # 获取topk索引
+                # Get top-k indices
                 # score_list = [float(score) if isinstance(score, str) else score for score in score_list]
                 topk_indices = heapq.nlargest(topk, range(len(_score_list)), key=lambda x: float(_score_list[x]))
                 # import pdb
                 # pdb.set_trace()
                 # indexed_scores = [(float(score), index) for index, score in enumerate(_score_list)]
-                # # 对元组列表进行排序，按分数降序排列
+                # # Sort tuple list in descending order of score
                 # indexed_scores.sort(key=lambda x: x[0], reverse=True)
                 # topk_indices = [index for score, index in indexed_scores[:topk]]
                 
-                # 构建结果
+                # Build result dictionary
                 query_result = {
                     "query_idx": idx,
                     "top_pages": []
@@ -441,7 +443,7 @@ class BaseRetriever:
                         "score": _score_list[page_idx]
                     }
                     
-                    # 如果有页面路径，添加路径信息
+                    # Add path information if available
                     
                     # import pdb
                     # pdb.set_trace()
@@ -464,40 +466,40 @@ class BaseRetriever:
 
     def retrieve(self, query=None, topk=5, **kwargs):
         """
-        检索与查询最相关的页面，并直接返回页面名称列表
+        Retrieve the most relevant pages for a query and return a list of page names.
         
         Args:
-            query: 查询文本，如果为None则使用self.query
-            topk: 返回结果的数量
-            **kwargs: 其他参数，如batch_size等
+            query: Query text; uses self.query if None
+            topk: Number of results to return
+            **kwargs: Additional arguments such as batch_size
             
         Returns:
-            List[str]: 页面名称列表，例如["abc_3.png", "abc_5.png", "abc_8.png"]
+            List[str]: List of page names, e.g., ["abc_3.png", "abc_5.png", "abc_8.png"]
         """
-        # 如果没有提供查询，则使用类初始化时的查询
+        # Use the query provided at initialization if none is given
         if query is None:
             query = self.query
         
-        # 确保查询不为空
+        # Ensure query is not empty
         if not query:
             logger.error("No query provided for retrieval")
             return []
         
-        # 如果query不是列表，转换为列表
+        # Convert query to a list if it is a single string
         if isinstance(query, str):
             query = [query]
         
-        # 生成查询的嵌入向量
+        # Generate query embeddings
         query_embs = self.embed_queries(queries=query, batch_size=kwargs.get("batch_size", self.batch_size))
         
-        # 如果页面嵌入向量不存在，尝试生成
+        # Generate page embeddings if not yet computed
         if self.page_embeddings is None:
             if not self.page_path_data:
                 logger.error("No page data available. Please load document first.")
                 return []
             self.embed_document()
         
-        # 获取检索结果
+        # Retrieve top-k results
         # import pdb
         # pdb.set_trace()
         results = self.retrieve_topk_from_pages(
@@ -507,7 +509,7 @@ class BaseRetriever:
             batch_size=kwargs.get("batch_size", self.batch_size)
         )
         
-        # 直接提取页面名称
+        # Extract page names directly
         page_names = []
         page_scores = []
         for result in results:
@@ -515,15 +517,15 @@ class BaseRetriever:
             scores = []
             for page_info in result["top_pages"]:
                 if "path" in page_info:
-                    # 从路径中提取页面名称
+                    # Extract page filename from path
                     page_name = os.path.basename(page_info["path"])
                     pages.append(page_name)
                     scores.append(page_info["score"])
                 else:
-                    # 如果没有路径信息，但有页面索引，尝试构造页面名称
+                    # Construct page path from page index if path info is unavailable
                     page_idx = page_info["page_idx"]
                     if self.document_path and len(self.document_path) == 1:
-                        # 如果只有一个文档，可以尝试构造页面名称
+                        # Construct page filename when there is a single document
                         doc_name = os.path.basename(self.document_path[0]).removesuffix('.pdf')
                         pages.append(os.path.join(self.page_folder, f"{doc_name}_{page_idx+1}.png"))
                         scores.append(page_info["score"])
@@ -533,7 +535,7 @@ class BaseRetriever:
             page_names.append(pages)
             page_scores.append(scores)
         
-        # 如果只有一个查询，直接返回其结果
+        # Return results directly for a single query
         if len(query) == 1:
             return page_names[0], page_scores[0]
         
@@ -542,7 +544,7 @@ class BaseRetriever:
     def _get_query_pages_scores(self, query_emb, page_embs, batch_size=16, **kwargs):
         batch_size = batch_size or self.batch_size
         
-        # 使用已有嵌入或给定嵌入
+        # Use existing or provided embeddings
         q_embs = query_emb
         p_embs = page_embs 
         
@@ -550,7 +552,7 @@ class BaseRetriever:
             logger.error("Missing query or page embeddings")
             return None
         
-        # 将单个查询嵌入转为列表
+        # Wrap a single query embedding in a list
         if not isinstance(q_embs, list):
             q_embs = [q_embs]
         
@@ -558,7 +560,7 @@ class BaseRetriever:
         
         scores = []
         try:
-            # 计算相似度分数
+            # Compute similarity scores
             for i in range(0, len(q_embs), batch_size):
                 batch_scores = []
                 for j in range(0, len(p_embs), batch_size):

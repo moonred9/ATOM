@@ -2,13 +2,12 @@ from ray import client
 import requests
 from openai import OpenAI
 import httpx
-visual_api_key = "no-need"
-reason_api_key = "no-need"
 
+visual_api_key = ""  # Visual model API key
+reason_api_key = ""  # Reasoning model API key
 
+VISUAL_MODEL_URL = ""  # Visual model base URL
+VISUAL_MODEL_NAME = ""  # Visual model name
 
-VISUAL_MODEL_URL = "visual model base url here"
-VISUAL_MODEL_NAME = "visual model name here"
-
-REASON_MODEL_URL = "reason model base url here"
-REASON_MODEL_NAME = "reason model name here"
+REASON_MODEL_URL = ""  # Reasoning model base URL
+REASON_MODEL_NAME = ""  # Reasoning model name

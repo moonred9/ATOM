@@ -5,11 +5,11 @@ class BaseModel:
     def __init__(self, client, model_path):
         self.client = client
         self.model_path = model_path
-        self.debug_info = False  # 是否打印调试信息
+        self.debug_info = False  # Whether to print debug info
     
     def get_response(self, prompt) -> str:
         """
-        需要在子类中实现的获取响应的方法。
+        Method to get a model response; must be implemented by subclasses.
         """
         raise NotImplementedError("Subclasses must implement this method")
 

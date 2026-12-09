@@ -12,55 +12,56 @@ caption= ''
 logger.add("log_msg/base_local.log", format="{time} {level} {message}", level="INFO")
 logger.add(sys.stdout, format="{time} {level} {message}", level="INFO")
 def parse_arguments():
-    """解析命令行参数"""
-    parser = argparse.ArgumentParser(description="运行MMLongBench基准测试的本地评估")
+    """Parse command-line arguments."""
+    parser = argparse.ArgumentParser(description="Run local evaluation on the MMLongBench benchmark")
     
-    # 基础路径参数
-    parser.add_argument("--image_root", type=str, default="data/MMLongBench-Doc/doc_images",
-                        help="文档图像的根目录路径")
+    # Basic path arguments
+    parser.add_argument("--image_root", type=str, default="",
+                        help="Root directory path for document images")
     parser.add_argument("--query_path", type=str, 
-                        default="data/MMLongBench-Doc/embeddings/query_embeddings/retrieved_query_data.json",
-                        help="查询数据的JSON文件路径")
+                        default="",
+                        help="Path to the query data JSON file")
     
-    parser.add_argument("--doc_root", type=str, default=None,
-                    help="文档根目录路径")
-    parser.add_argument("--embedding_root", type=str, default=None,
-                        help="嵌入向量根目录路径")
-    # 模型相关参数
+    parser.add_argument("--doc_root", type=str, default="",
+                    help="Root directory path for documents")
+    parser.add_argument("--embedding_root", type=str, default="",
+                        help="Root directory path for embeddings")
+    # Model-related arguments
     parser.add_argument("--model_type", type=str, default="mcts",
                         choices=["iterative", "base_qwen", "base_llama", "mcts"],
-                        help="使用的模型类型")
-    parser.add_argument("--model_path", type=str, default=None,
-                        help="模型路径，仅当使用base_qwen或base_llama时需要")
-    parser.add_argument("--gpu_id", type=str, default="1",
-                        help="要使用的GPU ID")
+                        help="Model type to use")
+    parser.add_argument("--model_path", type=str, default="",
+                        help="Model path, only required when using base_qwen or base_llama")
+    parser.add_argument("--gpu_id", type=str, default="",
+                        help="GPU ID to use")
     
-    # 评估参数
+    # Evaluation arguments
     parser.add_argument("--evidence_modes", nargs="+", default=["Ret10"],
-                        help="要处理的证据模式列表")
+                        help="List of evidence modes to process")
     parser.add_argument("--max_items_per_run", type=int, default=500,
-                        help="每一轮（批次）处理的最大项目数量")
-    parser.add_argument("--output_prefix", type=str, default="z_output_vl32b_ds7b",
-                        help="输出文件前缀")
+                        help="Maximum number of items to process per round (batch)")
+    parser.add_argument("--output_prefix", type=str, default="",
+                        help="Prefix for output files")
     
-    # 是否使用backup模型，默认为Flase
+    # Whether to use the backup visual model (default: False)
     parser.add_argument("--visual_model_backup", action='store_true',
-                        help="是否使用备用视觉模型")
+                        help="Whether to use the backup visual model")
  
     parser.add_argument("--visual_model_url", type=str, default="",
-                        help="")
+                        help="Base URL for the visual model API")
     parser.add_argument("--visual_model_path", type=str, default="",
-                        help="")
-    parser.add_argument("--visual_api_key", type=str, default="not-needed",
-                        help="")
+                        help="Path or name of the visual model")
+    parser.add_argument("--visual_api_key", type=str, default="",
+                        help="API key for the visual model")
     
     parser.add_argument("--reason_model_path", type=str, default="",
-                        help="")
+                        help="Path or name of the reasoning model")
     parser.add_argument("--reason_model_url", type=str, default="",
-                        help="")
-    parser.add_argument("--reason_api_key", type=str, default="not-needed", help="")    
+                        help="Base URL for the reasoning model API")
+    parser.add_argument("--reason_api_key", type=str, default="",
+                        help="API key for the reasoning model")    
 
-    parser.add_argument("--topk", type=int, default=6, help="retrieval topk")
+    parser.add_argument("--topk", type=int, default=6, help="Retrieval top-k")
     
     return parser.parse_args()
 
@@ -69,9 +70,9 @@ def parse_arguments():
 
 class PlannerAgent:
     def __init__(self, 
-                 doc_root="data/MMLongBench-Doc/documents/",
-                 page_root="data/MMLongBench-Doc/doc_images/",
-                 embedding_root="data/MMLongBench-Doc/embeddings/document_embeddings/",
+                 doc_root="",
+                 page_root="",
+                 embedding_root="",
                  max_iterations=50,
                  visual_model=None,
                  reason_model=None,
@@ -244,7 +245,7 @@ def main_local_base_mmlb():
         'max_reasoning_depth': 9,
         'max_visual_insights': 5,
         'visual_threshold': 0.5,
-        'max_candidate_pages': 10,   # 新增最大候选页面数
+        'max_candidate_pages': 10,   # Maximum number of candidate pages
         'topk': args.topk,
         "max_tokens": 8192*2,
     }

@@ -41,14 +41,14 @@ class Dataset_Tester:
     def set_token_usage(self, token_usage_func):
         self.token_mode= True
         self.token_uasage = token_usage_func
-    # ---------- 公共入口 ----------
+    # ---------- Public entry points ----------
     def run(
         self,
         query_json: str | list[dict],
         output_path: str,
         evidence_mode: str = "Ret3",             # Ret5 | Ret3 | Ret1 | GT
-        page_idx_pkl: str | None = None,         # 仅检索模式需要
-        score_pt: str | None = None,              # 仅检索模式需要
+        page_idx_pkl: str | None = None,         # Only required for retrieval mode
+        score_pt: str | None = None,              # Only required for retrieval mode
         generate_response_key: str = "generator_response",
         max_inference_item = 1000
     ):
@@ -90,7 +90,7 @@ class Dataset_Tester:
         self._process_answer(data=data, augmented_msg_key="merge_result", out_file=output_path) 
         logger.success("🎉 All done!")
 
-    # ---------- 工具函数 ----------
+    # ---------- Utility functions ----------
     @staticmethod
     def _load_query_data(src) -> List[Dict]:
         if isinstance(src, list):
@@ -101,9 +101,9 @@ class Dataset_Tester:
 
     @staticmethod
     def extract_digits_after(s, sub_str):
-        # 转义子串中的特殊正则字符（如 . * ? 等）
+        # Escape special regex characters in the substring (e.g., . * ?)
         escaped_sub = re.escape(sub_str)
-        # 匹配 sub_str 后紧跟的连续数字
+        # Match consecutive digits immediately following sub_str
         match = re.search(escaped_sub + r'(\d+)', s)
         return int(match.group(1)) if match else None
 
@@ -116,8 +116,8 @@ class Dataset_Tester:
         evidence_key: str = "augmented_pages"
     ) -> List[List[str]]:
         """
-        1. 若 data[i]['augmented pages'] 已存在，则直接使用并按 RetK 截断；
-        2. 否则才根据 page_idx/score 计算。
+        1. If data[i]['augmented_pages'] already exists, use it directly and truncate to RetK;
+        2. Otherwise, compute it from page_idx_pkl and score_pt.
         """
         if mode == "GT":
             return self._get_ground_truth_pages(data)
@@ -126,18 +126,18 @@ class Dataset_Tester:
             # k = int(mode[-1])
             k = self.extract_digits_after(mode, "GT")
 
-            aug_list = self._get_ground_truth_pages(data)  # 获取原始 ground truth 页面
+            aug_list = self._get_ground_truth_pages(data)  # Get original ground-truth pages
             
             for dp, aug_pages in zip(data, aug_list):
                 if len(aug_pages) < k:
-                    # 从 augmented_pages 中补足到 k 个，且排除已存在的页面
-                    existing_pages = set(aug_pages)  # 当前已存在的页面（去重）
+                    # Pad up to k pages from augmented_pages, excluding already present pages
+                    existing_pages = set(aug_pages)  # Deduplicate existing pages
                     candidates = [
                         self.image_root / fname 
                         for fname in dp[evidence_key] 
                         if (self.image_root / fname) not in existing_pages
                     ]
-                    # 补足到 k 个（注意不要超过候选数量）
+                    # Pad up to k pages (without exceeding available candidates)
                     needed = k - len(aug_pages)
                     aug_pages.extend(candidates[:needed])
             
@@ -148,17 +148,17 @@ class Dataset_Tester:
             k = self.extract_digits_after(mode, "Ret")
             # import pdb
             # pdb.set_trace()
-            # --- 方案 A：数据里已带检索结果 ---
+            # --- Option A: retrieval results already included in data ---
             if all(evidence_key in dp and dp[evidence_key] for dp in data):
                 return [
                     [self.image_root / fname for fname in dp[evidence_key][:k]]
                     for dp in data
                 ]
 
-            # --- 方案 B：回退到旧做法 ---
+            # --- Option B: fallback to legacy retrieval loading ---
             if page_idx_pkl is None or score_pt is None:
                 raise ValueError(
-                    "当数据中缺少 'augmented pages' 字段时，必须提供 page_idx_pkl 与 score_pt。"
+                    "When 'augmented_pages' is missing from data, both page_idx_pkl and score_pt must be provided."
                 )
             return self._get_retrieved_pages(page_idx_pkl, score_pt, k)
         # if mode.startswith("ALL"):
@@ -190,25 +190,25 @@ class Dataset_Tester:
         return lst
 
 
-    # ---------- 主循环 ----------
+    # ---------- Main loop ----------
     def _infer_and_save(self, data, evidence_paths, out_file, generate_response_key = "generator_response",max_inference_item = 100):
         total = len(data)
         processed = 0
         Path(out_file).parent.mkdir(parents=True, exist_ok=True)
 
-        # 兼容断点续跑
+        # Resume from checkpoint
         existing = self._load_existing(out_file)
         id2done = {i: dp for i, dp in enumerate(existing) if dp.get("processed") and dp.get(generate_response_key, None) is not None}
         
         results = copy.deepcopy(data)
         current_inference_item = 0
         for idx, dp in enumerate(results):
-            if idx in id2done and dp['question']==id2done[idx]['question']:                              # ← 仅用 idx 判断
+            if idx in id2done and dp['question']==id2done[idx]['question']:                              # Check by idx
                 results[idx] = id2done[idx]
                 continue
         for idx, dp in enumerate(results):
             
-            if dp.get("processed") and dp.get(generate_response_key, None) is not None:                              # ← 仅用 idx 判断
+            if dp.get("processed") and dp.get(generate_response_key, None) is not None:                              # Check by idx
                 logger.info(f"[{idx+1}/{total}] Skip — already processed.")
                 continue
 
@@ -281,7 +281,7 @@ class Dataset_Tester:
         processed = 0
         Path(out_file).parent.mkdir(parents=True, exist_ok=True)
 
-        # 兼容断点续跑
+        # Resume from checkpoint
         existing = self._load_existing(out_file)
         id2done = {i: dp for i, dp in enumerate(existing) if dp.get(merge_res_key)}
        
@@ -289,7 +289,7 @@ class Dataset_Tester:
         results = []
         current_inference_item = 0
         for idx, dp in enumerate(data):
-            if idx in id2done:                              # ← 仅用 idx 判断
+            if idx in id2done:                              # Check by idx
                 results.append(id2done[idx])
                 logger.info(f"[{idx+1}/{total}] Skip — already processed.")
                 continue
@@ -337,14 +337,14 @@ class Dataset_Tester:
         processed = 0
         Path(out_file).parent.mkdir(parents=True, exist_ok=True)
 
-        # 兼容断点续跑
+        # Resume from checkpoint
         existing = self._load_existing(out_file)
         id2done = {i: dp for i, dp in enumerate(existing) if dp.get("merge_result")}
        
 
         results = []
         for idx, dp in enumerate(data):
-            if idx in id2done:                              # ← 仅用 idx 判断
+            if idx in id2done:                              # Check by idx
                 results.append(id2done[idx])
                 logger.info(f"[{idx+1}/{total}] Skip — already processed.")
                 continue

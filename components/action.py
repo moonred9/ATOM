@@ -169,7 +169,7 @@ Do NOT output anything outside these tags.
     retry_out = call_reasoning_model(
         messages=[{"role": "user", "content": retry_prompt}],
         model=model,
-        temperature=0.1,  # 更确定性的输出
+        temperature=0.1,  # More deterministic output
         max_tokens=max_token,
         stop_token=None
     )
@@ -232,7 +232,7 @@ def process_consistency_logprobs(response):
         logger.warning("No valid consistency tokens found in logprobs")
         return 0.5
     
-    # 加权平均
+    # Weighted average
     import numpy as np
     total_prob = 0.0
     weighted_score = 0.0
@@ -254,10 +254,10 @@ def process_consistency_logprobs(response):
 
 def evaluate_answer_consistency(answers, model: BaseModel):
     """
-    使用LLM评估多个答案之间的一致性
+    Evaluate consistency across multiple answers using an LLM.
     """
     
-    # 构建一致性评估prompt
+    # Build consistency evaluation prompt
     answers_text = ""
     for i, answer in enumerate(answers, 1):
         answers_text += f"Answer {i}:\n{answer}\n\n"
@@ -302,14 +302,13 @@ def evaluate_answer_consistency(answers, model: BaseModel):
 
 
 # ============================
-# 动作空间
+# Action Space
 # ============================
 def reasoning_step(state: State, model:BaseModel, **kargs):
-    # reason 关于 </think> 的处理逻辑
-    # 1. 如果输出"some message ...... </think>" 这让thinkover tag为 true
-    # 2. 如果输出"</think>" 可以while输出几次，如果连续几次都是"</think>"，同1
-    
-    # 3. 如果thinkover tag被标记为true，感觉可以用llm判断一下推理是否结束，再判断是否需要over
+    # Handling logic for </think> during reasoning:
+    # 1. If the output is "some message ...... </think>", set think_overtag to True.
+    # 2. If the output is "</think>", retry a few times; if consecutive outputs are all "</think>", treat as case 1.
+    # 3. If think_overtag is True, use an LLM to check whether reasoning is complete.
     
 
 
@@ -412,7 +411,7 @@ def scoring_cluster_strategy(state: State, model, max_page_num=6, **kwargs):
                     score = 0.0
             scores.append((page, score))
         except Exception as e:
-            logger.error(f"对页面 {page} 评分时出错: {e}")
+            logger.error(f"Error scoring page {page}: {e}")
             scores.append((page, 0.0))
     
     
@@ -431,7 +430,7 @@ def scoring_cluster_strategy(state: State, model, max_page_num=6, **kwargs):
                 backup_threshold = kwargs.get("backup_threshold", 0.5)
                 threshold = min(threshold, backup_threshold)
         except Exception as e:
-            logger.error(f"Gap-based聚类计算失败: {e}")
+            logger.error(f"Gap-based clustering calculation failed: {e}")
             threshold = kwargs.get("default_threshold", 0.6)
     else:
         threshold = score_values[0] - 0.01 if score_values else 0.0

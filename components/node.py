@@ -12,8 +12,8 @@ class State:
                  refine_item=None):
         self.question = question
         self.document_pages = document_pages or []
-        self.candidate_pages = candidate_pages  # 当前可用 pages
-        self.reasoning_steps = reasoning_steps or []  # 推理链
+        self.candidate_pages = candidate_pages  # Currently available pages
+        self.reasoning_steps = reasoning_steps or []  # Reasoning chain
         self.base_info = base_info
         self.base_visual_conclusion = None
         self.base_visual_confidence = None
@@ -70,7 +70,7 @@ Your task case is DocVQA. The document is visual, and you cannot dirrect see it 
 You run in a loop of Thought, Action, Observation.
 At the end of the loop you output an Answer
 Use Thought to describe your thoughts about the question you have been asked.
-Use Action to run one of the actions available to you。
+Use Action to run one of the actions available to you.
 Observation will be the result of running those actions.
 
 Your available actions are:
@@ -408,9 +408,8 @@ You should show your evidence when you make the conclusion.
     @staticmethod
     def _get_page_num(page_path: str) -> int:
         """
-        从页面路径中提取页码
+        Extract the page number from a page path.
         Example: data/sample/doc_image/lsdkfjlsdf_23.png -> 23
-
         """
         page_name = os.path.basename(page_path)
         name_without_ext = os.path.splitext(page_name)[0]
@@ -418,8 +417,8 @@ You should show your evidence when you make the conclusion.
             page_num_str = name_without_ext.split('_')[-1]
             return int(page_num_str)
         except (ValueError, IndexError):
-            # 如果文件名格式不符合预期（例如没有下划线或结尾不是数字），抛出异常
-            logger.warning(f"Unable extract page num from: {page_path}")
+            # Log a warning if the filename format does not match expectations (e.g., no underscore or non-numeric suffix)
+            logger.warning(f"Unable to extract page number from: {page_path}")
             return 0
             
 
@@ -461,7 +460,7 @@ class Node:
             # self.children.pop(get_visual_insight.__name__, None)
         
         # if self.action_taken == get_visual_insight.__name__:
-            # 如果上一个动作是get_visual_insight，则不需要扩展更多
+            # No further expansion needed if the previous action was get_visual_insight
             # self.children = {reasoning_step.__name__: None}
         elif self.action_taken == refine_and_retrieve.__name__:
             self.children = {get_visual_insight.__name__: None}

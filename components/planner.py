@@ -12,7 +12,14 @@ from components.model import ReasoningModel, VisualModel, BaseModel
 from components.action import reasoning_step, refine_and_retrieve, get_visual_insight, ACTIONS, NAME2ACTION
 from PIL import Image
 from openai import OpenAI
-from config.client import REASON_MODEL_NAME, REASON_MODEL_URL, VISUAL_MODEL_NAME, VISUAL_MODEL_URL
+from config.client import (
+    REASON_MODEL_NAME,
+    REASON_MODEL_URL,
+    VISUAL_MODEL_NAME,
+    VISUAL_MODEL_URL,
+    reason_api_key,
+    visual_api_key,
+)
 
 import ast
 import io
@@ -27,12 +34,12 @@ random.seed(SEED)
 default_retriever = BaseRetriever()
 
 default_reason_model = ReasoningModel(
-    client = OpenAI(api_key='noneed', base_url=REASON_MODEL_URL),
-    model_path = REASON_MODEL_NAME
+    client=OpenAI(api_key=reason_api_key, base_url=REASON_MODEL_URL) if REASON_MODEL_URL else None,
+    model_path=REASON_MODEL_NAME
 )
 default_visual_model = VisualModel(
-    client = OpenAI(api_key='noneed', base_url=VISUAL_MODEL_URL),
-    model_path = VISUAL_MODEL_NAME
+    client=OpenAI(api_key=visual_api_key, base_url=VISUAL_MODEL_URL) if VISUAL_MODEL_URL else None,
+    model_path=VISUAL_MODEL_NAME
 )
 
 
@@ -197,7 +204,7 @@ class ActionPlanner:
         }
         self.config = config or {**default_config}
         
-        # 动作空间
+        # Action space
         self.actions = [reasoning_step, get_visual_insight, refine_and_retrieve]
         self.root = None
         self.document_pages = None
@@ -655,7 +662,7 @@ Just give the detailed description of this page's main topic.
         return current_node, simulation_path
     
     def _get_final_answer(self, state: State, answer_type=None) -> str:
-        """从终局状态中提取最终答案"""
+        """Extract the final answer from a terminal state."""
         if state.final_answer is not None:
             return state.final_answer
         if not state.reasoning_steps:
@@ -729,7 +736,7 @@ You should check if any assumptions made in the reasoning steps are valid based 
 
         # import pdb
         # pdb.set_trace()
-        # 提取<answer>标签中的内容
+        # Extract content inside <answer> tags
         if final_answer is not None and "<answer>" in final_answer and "</answer>" in final_answer:
             start = final_answer.index("<answer>") + len("<answer>")
             end = final_answer.index("</answer>")
@@ -787,7 +794,7 @@ Now, extract ONLY the final answer and return it strictly as:
         return final_answer.strip()
 
     def _expand_node(self, node: Node, expand_action=None) -> Node:
-        """展开节点：选择一个未尝试的action并执行"""
+        """Expand a node by selecting and executing an untried action."""
         # untried_actions = [action for action in ACTIONS 
         #                   if action.__name__ not in node.children ]
         if expand_action is None:
@@ -795,8 +802,8 @@ Now, extract ONLY the final answer and return it strictly as:
             for action in ACTIONS:
                 if action.__name__ in node.children and node.children[action.__name__] is None:
                     untried_actions.append(action)
-            # get_visual_insight 后必须跟reason_step
-            # refine_and_retrieve后也需要跟get_visual_insight
+            # get_visual_insight should be followed by reasoning_step
+            # refine_and_retrieve should be followed by get_visual_insight
 
             # untried_actions_filtered = []
             # for action in untried_actions:
@@ -818,12 +825,12 @@ Now, extract ONLY the final answer and return it strictly as:
             else:
                 action = expand_action
         
-        # 随机选择一个未尝试的action
+        # Randomly select an untried action
         # if action is tried
         if action.__name__ in node.children and node.children[action.__name__] is not None:
             return node.get_child_by_action(action)
 
-        # 执行action
+        # Execute action
         try:
             new_state = self._execute_action(action, node.state)
         except Exception as e:
@@ -838,7 +845,7 @@ Now, extract ONLY the final answer and return it strictly as:
         return child
 
     def _evaluate_terminal_state(self, terminal_state: State, alpha=0.5) -> float:
-        """评估终局状态"""
+        """Evaluate a terminal state."""
         # Evidence Verification Score
         
         evidence_score = self._get_evidence_verification_score(terminal_state)
@@ -868,7 +875,7 @@ Now, extract ONLY the final answer and return it strictly as:
         # Cost Penalty
         cost_penalty = min(1.0, terminal_state.cost / self.config['cost_budget'])
         
-        # 综合评分
+        # Combined score
         total_score = (
             0.3 * evidence_score +
             0.5 * answerable_check +
@@ -879,7 +886,7 @@ Now, extract ONLY the final answer and return it strictly as:
         return total_score
     
     def _unified_backpropagation(self, path: list, reward: float, instructions: str = None):
-        """统一的反向传播"""
+        """Unified backpropagation along the search path."""
         for i, node in enumerate(reversed(path)):
             distance_from_terminal = i
             decayed_reward = reward * (self.config['decay_factor'] ** distance_from_terminal)
@@ -943,7 +950,7 @@ Answer only with the letter corresponding to the most promising action (A, B, or
         
 
     def _find_best_terminal_path(self, root: Node) -> Node:
-        """在搜索树中找到最佳的终局路径"""
+        """Find the best terminal path in the search tree."""
         best_terminal_node = None
         best_value = -1
         
@@ -968,7 +975,7 @@ Answer only with the letter corresponding to the most promising action (A, B, or
             return self._find_most_promising_node(root)
     
     def _find_most_promising_node(self, root: Node) -> Node:
-        """找到最有前景的节点"""
+        """Find the most promising node in the search tree."""
         def node_promise_score(node):
             if node.visits == 0:
                 return 0
@@ -992,7 +999,7 @@ Answer only with the letter corresponding to the most promising action (A, B, or
         return best_node
     
     def _get_evidence_verification_score(self, state: State) -> float:
-        """Evidence Verification评分"""
+        """Compute the Evidence Verification score."""
         if not state.visual_memory:
             return 0.5
         
@@ -1060,7 +1067,7 @@ Answer only with the letter corresponding to the most promising action (A, B, or
             return 0.5
      
     def print_search_tree(self, node: Node, depth=0, max_depth=10):
-        """打印搜索树结构，用于调试"""
+        """Print the search tree structure for debugging."""
         if depth > max_depth:
             return
         
@@ -1074,18 +1081,18 @@ Answer only with the letter corresponding to the most promising action (A, B, or
             self.print_search_tree(child, depth + 1, max_depth)
 
 # ============================
-# 保持原有函数作为向后兼容
+# Keep legacy function for backward compatibility
 # ============================
 
 def mcts_unified(root_state, visual_model: BaseModel=default_visual_model, reason_model: BaseModel=default_reason_model, iterations=30):
-    """向后兼容的MCTS函数"""
+    """Backward-compatible MCTS entry function."""
     mcts_manager = ActionPlanner(
         visual_model=visual_model,
         reason_model=reason_model,
         config={'iterations': iterations}
     )
     
-    # 需要从root_state提取问题和文档页面
+    # Extract question and document pages from root_state
     return mcts_manager.run_mcts(root_state.question, root_state.document_pages)
 
 
@@ -1095,16 +1102,16 @@ def mcts_unified(root_state, visual_model: BaseModel=default_visual_model, reaso
 
 
 # ============================
-# 示例运行
+# Example Usage
 # ============================
 
 
 
 if __name__ == "__main__":
-    question = "According to the report, how do 5% of the Latinos see economic upward mobility for their children?"
-    document = "PH_2016.06.08_Economy-Final.pdf"
-    defalut_doc_folder = "data/MMLongBench-Doc/documents/"
-    default_page_folder = "data/MMLongBench-Doc/doc_images/"
+    question = ""  # Example question
+    document = ""  # Example PDF filename
+    defalut_doc_folder = ""  # Directory containing PDF documents
+    default_page_folder = ""  # Directory containing rendered document page images
 
     document_path = os.path.join(defalut_doc_folder, document)
     doc_name = os.path.splitext(os.path.basename(document_path))[0]
